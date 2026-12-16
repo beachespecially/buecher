@@ -1,7 +1,14 @@
 .DS_Store
-build/
-DerivedData/
-.build/
-*.xcodeproj
-xcuserdata/
-*.xcuserstate
+node_modules/
+dist/
+dev-dist/
+coverage/
+
+# Local configuration and secrets - never commit these.
+.env
+.env.*
+!.env.example
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/

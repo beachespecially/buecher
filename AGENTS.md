@@ -4,86 +4,89 @@ Leitfaden für Coding-Agents und Entwickler. Bitte vor Änderungen lesen und bei
 
 ## Projekt
 
-iOS-App „Bücher“ zum Verwalten der eigenen Bücher (Bibliothek) und einer Wunschliste.
-Bücher werden per Titel, Autor oder ISBN gesucht oder per Barcode-Scan hinzugefügt.
+Web-App (PWA) „Bücher“ zum Verwalten der eigenen Bücher (Bibliothek) und einer Wunschliste.
+Bücher werden per Titel, Autor oder ISBN gesucht oder per Barcode-Scan (Kamera) hinzugefügt.
+Die Daten liegen pro Benutzer in Supabase. Eine frühere native iOS-App (SwiftUI) wurde entfernt; sie steht in der Git-Historie.
 
 ## Sprachregeln
 
 - **Code** (Typen, Variablen, Funktionen, Dateinamen, Kommentare, Commit-Messages): **Englisch**.
-- **Sichtbarer UI-Text** (Labels, Fehlermeldungen, Accessibility-Texte, Info.plist-Texte): **Deutsch**.
-  Entwicklungssprache des Projekts ist `de`; Texte stehen direkt als deutsche Literale in SwiftUI-Views.
-  Falls weitere Sprachen nötig werden: auf String Catalog (`Localizable.xcstrings`) umstellen.
+- **Sichtbarer UI-Text** (Labels, Fehlermeldungen, Accessibility-Texte, Manifest): **Deutsch**, direkt als Literale im Code.
+
+## Secrets (öffentliches Repo!)
+
+- Nie Secrets einchecken. `.env*` ist git-ignoriert, nur `apps/web/.env.example` (Platzhalter) ist eingecheckt.
+- Im Frontend ist nur der **publishable/anon Key** erlaubt (`VITE_SUPABASE_PUBLISHABLE_KEY`). Er ist öffentlich by design;
+  der Schutz kommt ausschließlich von **Row Level Security**. Der `service_role`/secret Key gehört nie ins Frontend oder Repo.
+- Build-Werte für GitHub Pages liegen als Actions-Secrets (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`).
 
 ## Tech-Stack
 
-- Swift 6 (strict concurrency), SwiftUI, SwiftData, Observation (`@Observable`)
-- Deployment Target: iOS 17.0, nur iPhone
-- Keine Third-Party-Abhängigkeiten
-- Metadaten-Quellen (beide ohne API-Key), kombiniert in `FallbackBookSearchService`:
-  1. [DNB SRU-Schnittstelle](https://services.dnb.de/sru/dnb) (`DNBService`) – Hauptquelle, deckt deutsche Bücher zuverlässig ab; Cover über `portal.dnb.de/opac/mvb/cover?isbn=…`
-  2. [Open Library Search API](https://openlibrary.org/dev/docs/api/search) (`OpenLibraryService`) – Fallback bei 0 Treffern oder Fehler der DNB (v. a. internationale Bücher)
-- Barcode-Scan: AVFoundation (`AVCaptureMetadataOutput`, EAN-13)
-- Projektgenerierung: [XcodeGen](https://github.com/yonaskolb/XcodeGen) – `project.yml` ist die Quelle der Wahrheit,
-  `Buecher.xcodeproj` ist **nicht** eingecheckt.
+- Monorepo mit npm workspaces: `apps/web` (Frontend), `supabase/` (Datenbank).
+- Frontend: Vanilla TypeScript (strict), Vite, `vite-plugin-pwa` (Service Worker, Manifest, Icons aus `public/icon.svg`
+  via `@vite-pwa/assets-generator`), kein UI-Framework.
+- Backend: Supabase (Postgres + Auth E-Mail/Passwort + RLS), Zugriff direkt aus dem Browser über `@supabase/supabase-js`.
+- Hosting: GitHub Pages unter `/buecher/` (Base-Pfad in `apps/web/vite.config.ts`), Deployment via `.github/workflows/deploy.yml`.
+- Metadaten-Quellen (beide ohne API-Key, beide erlauben CORS), kombiniert in `FallbackBookSearchService`:
+  1. [DNB SRU](https://services.dnb.de/sru/dnb) (`DnbService`) – Hauptquelle für deutsche Bücher; Deutsch wird im Ranking bevorzugt (`dc:language`). Der DNB-Cover-Dienst (`portal.dnb.de/opac/mvb/cover`) liegt hinter einem Bot-Schutz (Anubis) und liefert Browsern nur eine HTML-Prüfseite – daher **nicht nutzbar**; Cover kommen per ISBN von Open Library (`covers.openlibrary.org/b/isbn/…?default=false`, lückenhaft und rate-limitiert, Platzhalter bei 404)
+  2. [Open Library](https://openlibrary.org/dev/docs/api/search) (`OpenLibraryService`) – Fallback bei 0 Treffern oder Fehler (v. a. internationale Bücher)
+- Barcode-Scan: `@zxing/browser` (nur EAN-13), lazy geladen. Safari unterstützt `BarcodeDetector` nicht. Kamera braucht HTTPS (oder localhost).
 
 ## Befehle
 
 ```sh
-xcodegen generate            # Xcode-Projekt erzeugen (nach jeder Änderung an project.yml oder neuen/verschobenen Dateien)
-open Buecher.xcodeproj
-
-# Tests (Simulator ggf. anpassen: xcrun simctl list devices available)
-xcodebuild test -project Buecher.xcodeproj -scheme Buecher \
-  -destination 'platform=iOS Simulator,name=iPhone 17'
+npm install
+cp apps/web/.env.example apps/web/.env.local   # Supabase-URL und publishable Key eintragen
+npm run dev          # Dev-Server
+npm test             # Vitest (jsdom)
+npm run lint         # ESLint
+npm run typecheck    # tsc --noEmit
+npm run build        # Typecheck + Produktions-Build nach apps/web/dist
 ```
 
-Neue Swift-Dateien werden automatisch über die Ordnerstruktur aufgenommen, danach `xcodegen generate` ausführen.
-Signing-Team in Xcode setzen (bzw. `DEVELOPMENT_TEAM` in `project.yml`) für Geräte-Builds.
+Datenbank-Änderungen immer als neue, datierte Datei in `supabase/migrations/` (nie bestehende Migrationen ändern).
 
 ## Struktur
 
 ```
-App/
-  Core/           App-Einstieg, RootView (TabView), Environment-Keys für Services
-  Models/         SwiftData-Modelle (Book, BookStatus)
-  Services/       Netzwerk/Daten-Zugriff hinter Protokollen (BookSearching, DNBService, OpenLibraryService, FallbackBookSearchService)
-  Utilities/      Reine Helfer ohne UI/Abhängigkeiten (ISBN-Validierung)
-  Features/
-    Library/      Liste (Bibliothek + Wunschliste teilen sich BookListView), Zeile, Detail
-    AddBook/      Suche + Hinzufügen (View + ViewModel)
-    Scanner/      Kamera-Scan (ScannerSheet = Berechtigungen/UI, BarcodeScannerView = AVFoundation)
-  Resources/      Assets.xcassets
-BuecherTests/     Unit Tests (Swift Testing)
+apps/web/
+  index.html, vite.config.ts, pwa-assets.config.ts, public/icon.svg
+  src/
+    main.ts, app.ts   Einstieg und Verdrahtung (Auth-Zustand -> Login oder Bibliothek)
+    config.ts         Liest/validiert VITE_SUPABASE_* (null = nicht konfiguriert)
+    domain/           Typen (Book, BookSearchResult, BookSearching), ISBN-Validierung, Filter-/Duplikat-Logik
+    services/         Buchsuche hinter dem Interface BookSearching (Dnb, OpenLibrary, Fallback)
+    data/             Supabase-Zugriff: BookRepository, AuthService (Interfaces + Supabase-Implementierung)
+    lib/              SearchController (Debounce + Abbruch), describeError (Fehler -> deutscher Text)
+    ui/               DOM-Helfer `h`, Screens (auth, library) und Dialoge (add, detail, scanner)
+supabase/migrations/  SQL-Schema inkl. RLS-Policies; supabase/config.jsonc = CLI-Defaults für `npx supabase start` (lokal, bisher nicht ausprobiert)
+.github/workflows/    ci.yml (Lint/Test/Build), deploy.yml (GitHub Pages)
 ```
 
 ## Architektur & Konventionen
 
-- **Feature-basierte Ordner**; ein Typ pro Datei, Dateiname = Typname.
-- **Bibliothek und Wunschliste** sind dasselbe Modell `Book` mit `BookStatus` (`owned` / `wishlist`).
-  Der Status wird als `statusRawValue: String` gespeichert, weil SwiftData-Predicates Enums nicht zuverlässig unterstützen.
-  Filter immer über `statusRawValue` (siehe `BookListView.init`).
-- **Services hinter Protokollen** (`BookSearching`), injiziert über `EnvironmentValues` (`@Entry`), damit Tests/Previews Stubs nutzen können.
-  Netzwerk-Parsing ist als `static` Funktion testbar gehalten.
-- **ViewModels** (`@MainActor @Observable`) nur dort, wo es Logik/Zustand gibt (z. B. `AddBookViewModel`);
-  einfache Views nutzen `@Query` / `@Environment(\.modelContext)` direkt.
-- Suche ist per `.task(id:)` debounced (400 ms); `CancellationError`/`URLError.cancelled` werden ignoriert.
-- ISBNs werden immer über `ISBN` validiert und als ISBN-13 gespeichert/verglichen.
-- Duplikate werden beim Hinzufügen anhand `externalID` oder `isbn` erkannt (Anzeige „bereits vorhanden“).
-- Kein Force-Unwrap, keine `print`-Debugausgaben; Fehler dem Nutzer verständlich auf Deutsch anzeigen.
-- Accessibility: dekorative Bilder ausblenden, Icon-only-Buttons mit Label (`Button("Text", systemImage:)` + `.labelStyle(.iconOnly)`).
-- Swift-6-Concurrency-Warnungen/-Fehler nicht mit `@unchecked Sendable` übergehen; Ausnahme nur mit Kommentar
-  (z. B. `nonisolated(unsafe)` für `AVCaptureSession` in `BarcodeScannerViewController`).
+- **Bibliothek und Wunschliste** sind dieselbe Tabelle `books` mit `status` (`owned` / `wishlist`).
+- **Abhängigkeiten über Interfaces** (`BookSearching`, `BookRepository`, `AuthService`) und Konstruktor-Injektion
+  (Verdrahtung in `main.ts`), damit Tests Stubs nutzen können. Netzwerk-Parsing ist als reine Funktion testbar gehalten.
+- **Kein `innerHTML`** (per ESLint verboten): Texte aus externen APIs nur über `h(...)`/`textContent` einfügen (XSS).
+- `user_id` wird nie vom Client gesendet; die DB setzt sie per `default auth.uid()`, RLS erzwingt sie.
+- Suche ist debounced (400 ms) und bricht veraltete Requests per `AbortController` ab (`SearchController`);
+  Abbrüche (`AbortError`) sind keine Fehler und lösen keinen Fallback aus.
+- ISBNs immer über `parseIsbn` validieren; gespeichert und verglichen wird ISBN-13.
+- Duplikate: eindeutige Indizes `(user_id, isbn)` und `(user_id, external_id)`; Fehler 23505 wird zu `DuplicateBookError`.
+- Fehler dem Nutzer verständlich auf Deutsch zeigen (`describeError`), keine `console.*`-Ausgaben (ESLint).
+- Accessibility: dekorative Icons/Bilder `aria-hidden`, Icon-only-Buttons mit `aria-label`, Statusmeldungen mit `role`/`aria-live`.
+- Dialoge sind native `<dialog>`-Elemente (`showModal()`).
 
 ## Tests
 
-- Framework: Swift Testing (`import Testing`, `@Test`, `#expect`).
-- Neue Logik (Utilities, Services-Parsing, ViewModels) bekommt Unit Tests; SwiftData-Tests mit In-Memory-Container.
-- Kamera-Scan lässt sich nur auf einem echten Gerät testen (Simulator zeigt „Kamera nicht verfügbar“; ISBN dort in die Suche tippen).
+- Vitest, Dateien `*.test.ts` neben dem Code. Neue Logik (Parsing, Services, Controller, Mapper) bekommt Unit Tests.
+- Kamera-Scan und echte Supabase-Calls lassen sich nur manuell (echtes Gerät / echtes Projekt) testen.
 
 ## Bekannte Einschränkungen / nächste Schritte
 
-- Bundle-ID `de.kaimueller.buecher` ist ein Platzhalter und kein Signing-Team gesetzt.
-- App-Icon ist noch leer; Cover werden nicht gecacht (nur `AsyncImage`).
-- Die DNB liefert Suchtreffer ungeordnet; `DNBService.rank` sortiert lokal nach Wortübereinstimmung. Cover-Nutzungsbedingungen der DNB vor einem Release prüfen.
-- Kein manuelles Anlegen/Bearbeiten von Büchern, keine Sortierung/Filter, keine Lesestatus/Notizen.
-- Daten liegen nur lokal (SwiftData), kein iCloud-Sync.
+- Cover deutscher Bücher sind lückenhaft (Open Library kennt nicht alle ISBNs; Cover-per-ISBN ist auf ca. 100 Anfragen/5 min limitiert).
+  Idee: beim Hinzufügen das Cover über die Open-Library-Suche (`cover_i`) auflösen oder die Google Books API mit referrer-beschränktem Key nutzen.
+- Kein manuelles Anlegen/Bearbeiten von Büchern, keine Sortierung, keine Lesestatus/Notizen.
+- Offline: App-Shell ist per Service Worker gecacht, Buchdaten aber nicht (Daten kommen immer aus Supabase).
+- Supabase Free Plan pausiert inaktive Projekte nach etwa einer Woche.
