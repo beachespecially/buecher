@@ -57,6 +57,28 @@ p {
   width: 1.4em;
   height: 1.4em;
   flex-shrink: 0;
+  /* Stroke style is inherited by the <use> shadow tree of the icon sprite. */
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Classes like .button set `display`, which would otherwise win over the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
+.detail-entry {
+  display: contents;
 }
 
 /* ---------- Buttons & inputs ---------- */
@@ -168,10 +190,6 @@ p {
   padding: 0 1rem 0.5rem;
 }
 
-.filter-bar[hidden] {
-  display: none;
-}
-
 .sort-row {
   display: flex;
   align-items: center;
@@ -228,10 +246,6 @@ p {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-}
-
-.field[hidden] {
-  display: none;
 }
 
 .content {

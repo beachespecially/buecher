@@ -10,6 +10,228 @@
   <body>
     <div id="app"></div>
     <noscript>Diese App benötigt JavaScript.</noscript>
+
+    <!-- Icon sprite (stroke style of the Lucide icon set). Use: <svg class="icon"><use href="#icon-NAME" /></svg> -->
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
+      <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></symbol>
+      <symbol id="icon-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10" /></symbol>
+      <symbol id="icon-library" viewBox="0 0 24 24"><path d="m16 6 4 14M12 6v14M8 8v12M4 4v16" /></symbol>
+      <symbol id="icon-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+      <symbol id="icon-swap" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4" /></symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3" /></symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24"><path d="m21 21-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" /></symbol>
+      <symbol id="icon-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></symbol>
+      <symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /></symbol>
+      <symbol id="icon-sort" viewBox="0 0 24 24"><path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16" /></symbol>
+    </svg>
+
+    <!--
+      UI templates. The TypeScript code clones them and only fills in text (textContent) and event handlers,
+      so texts from external APIs are never parsed as HTML. Elements marked with data-ref are looked up by name.
+    -->
+
+    <template id="tpl-loading">
+      <p class="loading" role="status" data-ref="text"></p>
+    </template>
+
+    <template id="tpl-config-error">
+      <main class="auth-screen">
+        <h1>Konfiguration fehlt</h1>
+        <p>
+          Die Verbindung zu Supabase ist nicht eingerichtet. Lege apps/web/.env.local mit VITE_SUPABASE_URL und
+          VITE_SUPABASE_PUBLISHABLE_KEY an (siehe .env.example).
+        </p>
+      </main>
+    </template>
+
+    <template id="tpl-empty-state">
+      <div class="empty-state">
+        <svg class="icon" aria-hidden="true"><use data-ref="icon" /></svg>
+        <h2 data-ref="title"></h2>
+        <p data-ref="description"></p>
+        <button class="button primary" type="button" data-ref="action" hidden></button>
+      </div>
+    </template>
+
+    <template id="tpl-cover">
+      <div class="cover" aria-hidden="true">
+        <svg class="icon"><use href="#icon-book" /></svg>
+        <img data-ref="image" alt="" loading="lazy" referrerpolicy="no-referrer" />
+      </div>
+    </template>
+
+    <template id="tpl-auth-screen">
+      <main class="auth-screen">
+        <div class="auth-brand" aria-hidden="true"><svg class="icon"><use href="#icon-library" /></svg></div>
+        <h1 data-ref="heading"></h1>
+        <form class="auth-form" data-ref="form">
+          <label for="email">E-Mail</label>
+          <input id="email" type="email" name="email" autocomplete="email" inputmode="email" required data-ref="email" />
+          <label for="password">Passwort</label>
+          <input id="password" type="password" name="password" minlength="8" required data-ref="password" />
+          <p class="form-message" role="status" data-ref="message"></p>
+          <button class="button primary" type="submit" data-ref="submit"></button>
+          <button class="button link" type="button" data-ref="toggle"></button>
+        </form>
+      </main>
+    </template>
+
+    <template id="tpl-library-screen">
+      <div class="library">
+        <header class="app-header">
+          <h1 data-ref="title"></h1>
+          <div class="header-actions">
+            <button class="icon-button" type="button" aria-label="Buch hinzufügen" data-ref="add">
+              <svg class="icon" aria-hidden="true"><use href="#icon-plus" /></svg>
+            </button>
+            <button class="icon-button" type="button" aria-label="Abmelden" data-ref="signOut">
+              <svg class="icon" aria-hidden="true"><use href="#icon-logout" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="filter-bar" data-ref="filterBar" hidden>
+          <input
+            class="search-input"
+            type="search"
+            placeholder="Titel oder Autor"
+            aria-label="Titel oder Autor filtern"
+            autocomplete="off"
+            data-ref="filter"
+          />
+          <div class="sort-row">
+            <select id="sort-key" class="sort-select" aria-label="Sortieren nach" data-ref="sortSelect"></select>
+            <button class="icon-button sort-direction" type="button" data-ref="sortDirection">
+              <svg class="icon" aria-hidden="true"><use href="#icon-sort" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <main><div class="content" data-ref="content"></div></main>
+
+        <nav class="tab-bar" aria-label="Bereiche">
+          <button class="tab" type="button" data-tab="owned">
+            <svg class="icon" aria-hidden="true"><use href="#icon-library" /></svg>
+            <span>Bibliothek</span>
+          </button>
+          <button class="tab" type="button" data-tab="wishlist">
+            <svg class="icon" aria-hidden="true"><use href="#icon-heart" /></svg>
+            <span>Wunschliste</span>
+          </button>
+        </nav>
+      </div>
+    </template>
+
+    <template id="tpl-book-row">
+      <li>
+        <button class="book-row book-row-button" type="button" data-ref="button">
+          <div data-ref="cover"></div>
+          <div class="book-info">
+            <span class="book-title" data-ref="title"></span>
+            <span class="book-meta" data-ref="meta"></span>
+          </div>
+        </button>
+      </li>
+    </template>
+
+    <template id="tpl-add-dialog">
+      <dialog class="sheet">
+        <header class="sheet-header">
+          <h2 data-ref="title"></h2>
+          <button class="button link" type="button" data-ref="close">Fertig</button>
+        </header>
+        <div class="sheet-search">
+          <input
+            class="search-input"
+            type="search"
+            placeholder="Titel, Autor oder ISBN"
+            aria-label="Titel, Autor oder ISBN"
+            autocomplete="off"
+            autocorrect="off"
+            enterkeyhint="search"
+            data-ref="query"
+          />
+          <button class="icon-button" type="button" aria-label="ISBN scannen" data-ref="scan">
+            <svg class="icon" aria-hidden="true"><use href="#icon-scan" /></svg>
+          </button>
+        </div>
+        <p class="form-message error" role="alert" data-ref="error"></p>
+        <div class="sheet-results" aria-live="polite" data-ref="results"></div>
+      </dialog>
+    </template>
+
+    <template id="tpl-search-result-row">
+      <li class="book-row">
+        <div data-ref="cover"></div>
+        <div class="book-info">
+          <span class="book-title" data-ref="title"></span>
+          <span class="book-meta" data-ref="meta"></span>
+        </div>
+        <span class="existing" role="img" data-ref="existing" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-check" /></svg>
+        </span>
+        <button class="icon-button accent" type="button" data-ref="add">
+          <svg class="icon" aria-hidden="true"><use href="#icon-plus" /></svg>
+        </button>
+      </li>
+    </template>
+
+    <template id="tpl-detail-dialog">
+      <dialog class="sheet">
+        <header class="sheet-header">
+          <h2>Details</h2>
+          <button class="button link" type="button" data-ref="close">Fertig</button>
+        </header>
+        <div class="detail">
+          <div data-ref="cover"></div>
+          <h3 data-ref="title"></h3>
+          <dl data-ref="details"></dl>
+
+          <section class="read-section" data-ref="readSection">
+            <label class="checkbox-row" for="read-checkbox">
+              <input id="read-checkbox" type="checkbox" data-ref="readCheckbox" />
+              Gelesen
+            </label>
+            <div class="field" data-ref="yearField" hidden>
+              <label for="read-year">Gelesen im Jahr (optional)</label>
+              <input id="read-year" type="number" inputmode="numeric" data-ref="readYear" />
+            </div>
+          </section>
+
+          <p class="form-message error" role="alert" data-ref="error"></p>
+          <button class="button" type="button" data-ref="move">
+            <svg class="icon" aria-hidden="true"><use href="#icon-swap" /></svg>
+            <span data-ref="moveLabel"></span>
+          </button>
+          <button class="button danger" type="button" data-ref="delete">
+            <svg class="icon" aria-hidden="true"><use href="#icon-trash" /></svg>
+            Buch löschen
+          </button>
+        </div>
+      </dialog>
+    </template>
+
+    <template id="tpl-detail-entry">
+      <div class="detail-entry">
+        <dt data-ref="label"></dt>
+        <dd data-ref="value"></dd>
+      </div>
+    </template>
+
+    <template id="tpl-scanner-dialog">
+      <dialog class="scanner" aria-label="ISBN scannen">
+        <video class="scanner-video" playsinline muted aria-hidden="true" data-ref="video"></video>
+        <div class="scanner-frame" aria-hidden="true"></div>
+        <p class="scanner-hint" role="status" data-ref="status">Kamera wird gestartet …</p>
+        <button class="icon-button scanner-close" type="button" aria-label="Abbrechen" data-ref="close">
+          <svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg>
+        </button>
+      </dialog>
+    </template>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

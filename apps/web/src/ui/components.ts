@@ -1,7 +1,9 @@
 import type { BookStatus } from '../domain/types';
 import type { SortKey } from '../domain/sorting';
-import { h, type Child } from './dom';
-import { icon, type IconName } from './icons';
+import { instantiate, ref } from './template';
+
+/** Names of the symbols in the icon sprite in index.html (`#icon-NAME`). */
+export type IconName = 'library' | 'heart' | 'search' | 'alert' | 'book';
 
 export const STATUS_TEXT: Record<
   BookStatus,
@@ -49,13 +51,22 @@ export function readText(book: { isRead: boolean; readYear: number | null }): st
 
 /** Cover with a book icon as placeholder that stays visible if the image is missing or fails to load. */
 export function coverImage(url: string | null, size: 'small' | 'large' = 'small'): HTMLElement {
-  const cover = h('div', { class: `cover cover-${size}`, 'aria-hidden': true }, icon('book'));
+  const cover = instantiate('tpl-cover');
+  cover.classList.add(`cover-${size}`);
+  const image = ref<HTMLImageElement>(cover, 'image');
   if (url) {
-    const image = h('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    image.src = url;
     image.addEventListener('error', () => image.remove());
-    cover.append(image);
+  } else {
+    image.remove();
   }
   return cover;
+}
+
+export function loadingMessage(text: string): HTMLElement {
+  const loading = instantiate('tpl-loading');
+  ref(loading, 'text').textContent = text;
+  return loading;
 }
 
 export function emptyState(options: {
@@ -64,11 +75,16 @@ export function emptyState(options: {
   description: string;
   action?: { label: string; onClick: () => void };
 }): HTMLElement {
-  const children: Child[] = [
-    icon(options.icon),
-    h('h2', {}, options.title),
-    h('p', {}, options.description),
-    options.action && h('button', { class: 'button primary', type: 'button', onclick: options.action.onClick }, options.action.label),
-  ];
-  return h('div', { class: 'empty-state' }, ...children);
+  const root = instantiate('tpl-empty-state');
+  ref(root, 'icon').setAttribute('href', `#icon-${options.icon}`);
+  ref(root, 'title').textContent = options.title;
+  ref(root, 'description').textContent = options.description;
+
+  const action = ref<HTMLButtonElement>(root, 'action');
+  if (options.action) {
+    action.textContent = options.action.label;
+    action.addEventListener('click', options.action.onClick);
+    action.hidden = false;
+  }
+  return root;
 }

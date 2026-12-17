@@ -2,8 +2,9 @@ import type { AuthService } from './data/authService';
 import type { BookRepository } from './data/bookRepository';
 import type { BookSearching } from './domain/types';
 import { createAuthScreen } from './ui/authScreen';
-import { h } from './ui/dom';
+import { loadingMessage } from './ui/components';
 import { createLibraryScreen } from './ui/libraryScreen';
+import { instantiate } from './ui/template';
 
 export interface AppDeps {
   auth: AuthService;
@@ -15,7 +16,7 @@ export interface AppDeps {
 export function mountApp(root: HTMLElement, { auth, repository, searchService }: AppDeps): void {
   let shownUserId: string | null | undefined;
 
-  root.replaceChildren(h('p', { class: 'loading', role: 'status' }, 'Lade …'));
+  root.replaceChildren(loadingMessage('Lade …'));
 
   auth.onChange((session) => {
     const userId = session?.user.id ?? null;
@@ -31,16 +32,5 @@ export function mountApp(root: HTMLElement, { auth, repository, searchService }:
 
 /** Explains how to configure the app when the Supabase settings are missing. */
 export function showConfigError(root: HTMLElement): void {
-  root.replaceChildren(
-    h(
-      'main',
-      { class: 'auth-screen' },
-      h('h1', {}, 'Konfiguration fehlt'),
-      h(
-        'p',
-        {},
-        'Die Verbindung zu Supabase ist nicht eingerichtet. Lege apps/web/.env.local mit VITE_SUPABASE_URL und VITE_SUPABASE_PUBLISHABLE_KEY an (siehe .env.example).',
-      ),
-    ),
-  );
+  root.replaceChildren(instantiate('tpl-config-error'));
 }

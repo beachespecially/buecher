@@ -2,10 +2,9 @@ import { authorsText, findExistingBook } from '../domain/books';
 import type { Book, BookSearchResult, BookSearching, BookStatus } from '../domain/types';
 import { describeError } from '../lib/describeError';
 import { SearchController, type SearchState } from '../lib/searchController';
-import { coverImage, emptyState, STATUS_TEXT } from './components';
-import { h, setChildren } from './dom';
-import { icon } from './icons';
+import { coverImage, emptyState, loadingMessage, STATUS_TEXT } from './components';
 import { openScanner } from './scannerDialog';
+import { instantiate, joinMeta, ref } from './template';
 
 export interface AddBookOptions {
   targetStatus: BookStatus;
@@ -20,60 +19,34 @@ export interface AddBookOptions {
 export function openAddBookDialog(options: AddBookOptions): void {
   const { targetStatus, searchService, getBooks, onAdd } = options;
 
+  const dialog = instantiate<HTMLDialogElement>('tpl-add-dialog');
+  const input = ref<HTMLInputElement>(dialog, 'query');
+  const results = ref(dialog, 'results');
+  const errorLine = ref(dialog, 'error');
+
+  const dialogTitle = targetStatus === 'owned' ? 'Buch hinzufügen' : 'Zur Wunschliste';
+  ref(dialog, 'title').textContent = dialogTitle;
+  dialog.setAttribute('aria-label', targetStatus === 'owned' ? 'Buch hinzufügen' : 'Zur Wunschliste hinzufügen');
+
   let state: SearchState = { kind: 'idle' };
   const addingIds = new Set<string>();
   let errorMessage = '';
-
-  const results = h('div', { class: 'sheet-results', 'aria-live': 'polite' });
-  const errorLine = h('p', { class: 'form-message error', role: 'alert' });
 
   const controller = new SearchController(searchService, (next) => {
     state = next;
     renderResults();
   });
 
-  const input = h('input', {
-    type: 'search',
-    class: 'search-input',
-    placeholder: 'Titel, Autor oder ISBN',
-    'aria-label': 'Titel, Autor oder ISBN',
-    autocomplete: 'off',
-    autocorrect: 'off',
-    enterkeyhint: 'search',
-    oninput: () => controller.setQuery(input.value),
-  });
-
-  const scanButton = h(
-    'button',
-    {
-      class: 'icon-button',
-      type: 'button',
-      'aria-label': 'ISBN scannen',
-      onclick: () =>
-        openScanner({
-          onScan: (isbn) => {
-            input.value = isbn;
-            controller.searchNow(isbn);
-          },
-        }),
-    },
-    icon('scan'),
+  input.addEventListener('input', () => controller.setQuery(input.value));
+  ref(dialog, 'close').addEventListener('click', () => dialog.close());
+  ref(dialog, 'scan').addEventListener('click', () =>
+    openScanner({
+      onScan: (isbn) => {
+        input.value = isbn;
+        controller.searchNow(isbn);
+      },
+    }),
   );
-
-  const dialog = h(
-    'dialog',
-    { class: 'sheet', 'aria-label': targetStatus === 'owned' ? 'Buch hinzufügen' : 'Zur Wunschliste hinzufügen' },
-    h(
-      'header',
-      { class: 'sheet-header' },
-      h('h2', {}, targetStatus === 'owned' ? 'Buch hinzufügen' : 'Zur Wunschliste'),
-      h('button', { class: 'button link', type: 'button', onclick: () => dialog.close() }, 'Fertig'),
-    ),
-    h('div', { class: 'sheet-search' }, input, scanButton),
-    errorLine,
-    results,
-  );
-
   dialog.addEventListener('close', () => {
     controller.dispose();
     dialog.remove();
@@ -94,42 +67,32 @@ export function openAddBookDialog(options: AddBookOptions): void {
   };
 
   const resultRow = (result: BookSearchResult): HTMLElement => {
+    const row = instantiate('tpl-search-result-row');
+    ref(row, 'cover').replaceWith(coverImage(result.coverUrl));
+    ref(row, 'title').textContent = result.title;
+    ref(row, 'meta').textContent = joinMeta(authorsText(result.authors), result.publishYear?.toString());
+
     const existing = findExistingBook(getBooks(), result);
-    const meta = [authorsText(result.authors), result.publishYear?.toString()].filter(Boolean).join(' · ');
-
-    const action = existing
-      ? h(
-          'span',
-          { class: 'existing', role: 'img', 'aria-label': `Bereits in: ${STATUS_TEXT[existing.status].title}` },
-          icon('check'),
-        )
-      : h(
-          'button',
-          {
-            class: 'icon-button accent',
-            type: 'button',
-            'aria-label': `${result.title} hinzufügen`,
-            disabled: addingIds.has(result.id),
-            onclick: () => void add(result),
-          },
-          icon('plus'),
-        );
-
-    return h(
-      'li',
-      { class: 'book-row' },
-      coverImage(result.coverUrl),
-      h('div', { class: 'book-info' }, h('span', { class: 'book-title' }, result.title), meta && h('span', { class: 'book-meta' }, meta)),
-      action,
-    );
+    const marker = ref(row, 'existing');
+    const addButton = ref<HTMLButtonElement>(row, 'add');
+    if (existing) {
+      marker.setAttribute('aria-label', `Bereits in: ${STATUS_TEXT[existing.status].title}`);
+      marker.hidden = false;
+      addButton.remove();
+    } else {
+      marker.remove();
+      addButton.setAttribute('aria-label', `${result.title} hinzufügen`);
+      addButton.disabled = addingIds.has(result.id);
+      addButton.addEventListener('click', () => void add(result));
+    }
+    return row;
   };
 
   function renderResults(): void {
     errorLine.textContent = errorMessage;
     switch (state.kind) {
       case 'idle':
-        setChildren(
-          results,
+        results.replaceChildren(
           emptyState({
             icon: 'search',
             title: 'Buch suchen',
@@ -138,23 +101,28 @@ export function openAddBookDialog(options: AddBookOptions): void {
         );
         break;
       case 'loading':
-        setChildren(results, h('p', { class: 'loading', role: 'status' }, 'Suche läuft …'));
+        results.replaceChildren(loadingMessage('Suche läuft …'));
         break;
       case 'failed':
-        setChildren(results, emptyState({ icon: 'alert', title: 'Suche fehlgeschlagen', description: state.message }));
+        results.replaceChildren(emptyState({ icon: 'alert', title: 'Suche fehlgeschlagen', description: state.message }));
         break;
-      case 'loaded':
-        setChildren(
-          results,
-          state.results.length === 0
-            ? emptyState({
-                icon: 'book',
-                title: 'Keine Treffer',
-                description: 'Versuche es mit einem anderen Suchbegriff oder der ISBN.',
-              })
-            : h('ul', { class: 'book-list' }, ...state.results.map(resultRow)),
-        );
+      case 'loaded': {
+        if (state.results.length === 0) {
+          results.replaceChildren(
+            emptyState({
+              icon: 'book',
+              title: 'Keine Treffer',
+              description: 'Versuche es mit einem anderen Suchbegriff oder der ISBN.',
+            }),
+          );
+          break;
+        }
+        const list = document.createElement('ul');
+        list.className = 'book-list';
+        list.append(...state.results.map(resultRow));
+        results.replaceChildren(list);
         break;
+      }
     }
   }
 

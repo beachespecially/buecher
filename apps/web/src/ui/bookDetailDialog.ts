@@ -1,8 +1,7 @@
 import { authorsText, MIN_READ_YEAR, parseReadYear } from '../domain/books';
 import type { Book, BookStatus, ReadState } from '../domain/types';
 import { coverImage, otherStatus, STATUS_TEXT } from './components';
-import { h } from './dom';
-import { icon } from './icons';
+import { instantiate, ref } from './template';
 
 export interface BookDetailOptions {
   book: Book;
@@ -16,67 +15,71 @@ const SAVE_ERROR = 'Die Änderung konnte nicht gespeichert werden. Bitte versuch
 /** Details of a single book with actions to mark it as read, move it between library and wishlist or delete it. */
 export function openBookDetailDialog({ book, onMove, onDelete, onSetRead }: BookDetailOptions): void {
   let current = book;
-  const errorLine = h('p', { class: 'form-message error', role: 'alert' });
-  const buttons: HTMLButtonElement[] = [];
+
+  const dialog = instantiate<HTMLDialogElement>('tpl-detail-dialog');
+  const errorLine = ref(dialog, 'error');
+  const moveButton = ref<HTMLButtonElement>(dialog, 'move');
+  const deleteButton = ref<HTMLButtonElement>(dialog, 'delete');
+
+  dialog.setAttribute('aria-label', book.title);
+  ref(dialog, 'cover').replaceWith(coverImage(book.coverUrl, 'large'));
+  ref(dialog, 'title').textContent = book.title;
+  ref(dialog, 'moveLabel').textContent = STATUS_TEXT[otherStatus(book.status)].moveAction;
+  ref(dialog, 'details').append(
+    ...(
+      [
+        ['Autor', book.authors.length > 0 ? authorsText(book.authors) : null],
+        ['ISBN', book.isbn],
+        ['Verlag', book.publisher],
+        ['Erscheinungsjahr', book.publishYear?.toString() ?? null],
+      ] as const
+    ).flatMap(([label, value]) => (value === null ? [] : [detailEntry(label, value)])),
+  );
 
   const run = async (action: () => Promise<void>) => {
     errorLine.textContent = '';
-    buttons.forEach((button) => (button.disabled = true));
+    moveButton.disabled = deleteButton.disabled = true;
     try {
       await action();
       dialog.close();
     } catch {
       errorLine.textContent = SAVE_ERROR;
-      buttons.forEach((button) => (button.disabled = false));
+      moveButton.disabled = deleteButton.disabled = false;
     }
   };
 
-  const moveButton = h(
-    'button',
-    { class: 'button', type: 'button', onclick: () => void run(() => onMove(current, otherStatus(current.status))) },
-    icon('swap'),
-    STATUS_TEXT[otherStatus(book.status)].moveAction,
-  );
-  const deleteButton = h(
-    'button',
-    {
-      class: 'button danger',
-      type: 'button',
-      onclick: () => {
-        if (window.confirm(`„${book.title}“ wirklich löschen?`)) void run(() => onDelete(current));
-      },
-    },
-    icon('trash'),
-    'Buch löschen',
-  );
-  buttons.push(moveButton, deleteButton);
+  moveButton.addEventListener('click', () => void run(() => onMove(current, otherStatus(current.status))));
+  deleteButton.addEventListener('click', () => {
+    if (window.confirm(`„${book.title}“ wirklich löschen?`)) void run(() => onDelete(current));
+  });
+  ref(dialog, 'close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
 
-  const details: [string, string | null][] = [
-    ['Autor', book.authors.length > 0 ? authorsText(book.authors) : null],
-    ['ISBN', book.isbn],
-    ['Verlag', book.publisher],
-    ['Erscheinungsjahr', book.publishYear?.toString() ?? null],
-  ];
+  // Only books in the library can be read.
+  const readSection = ref(dialog, 'readSection');
+  if (book.status === 'owned') setUpReadSection(readSection);
+  else readSection.remove();
+
+  document.body.append(dialog);
+  dialog.showModal();
 
   /** Checkbox "Gelesen" plus optional year. Changes are saved right away. */
-  function createReadSection(): HTMLElement {
+  function setUpReadSection(section: HTMLElement): void {
     const maxYear = new Date().getFullYear();
-    const checkbox = h('input', { id: 'read-checkbox', type: 'checkbox', checked: current.isRead });
-    const year = h('input', {
-      id: 'read-year',
-      type: 'number',
-      inputmode: 'numeric',
-      min: MIN_READ_YEAR,
-      max: maxYear,
-      placeholder: `z. B. ${maxYear}`,
-      value: current.readYear?.toString() ?? '',
-    });
-    const yearField = h(
-      'div',
-      { class: 'field', hidden: !current.isRead },
-      h('label', { for: 'read-year' }, 'Gelesen im Jahr (optional)'),
-      year,
-    );
+    const checkbox = ref<HTMLInputElement>(section, 'readCheckbox');
+    const year = ref<HTMLInputElement>(section, 'readYear');
+    const yearField = ref(section, 'yearField');
+
+    year.min = String(MIN_READ_YEAR);
+    year.max = String(maxYear);
+    year.placeholder = `z. B. ${maxYear}`;
+
+    const showCurrent = () => {
+      checkbox.checked = current.isRead;
+      year.value = current.readYear?.toString() ?? '';
+      yearField.hidden = !current.isRead;
+    };
+    showCurrent();
 
     const save = async (read: ReadState) => {
       errorLine.textContent = '';
@@ -86,9 +89,7 @@ export function openBookDetailDialog({ book, onMove, onDelete, onSetRead }: Book
       } catch {
         errorLine.textContent = SAVE_ERROR;
         // Show the state that is actually stored.
-        checkbox.checked = current.isRead;
-        year.value = current.readYear?.toString() ?? '';
-        yearField.hidden = !current.isRead;
+        showCurrent();
       }
     };
 
@@ -108,44 +109,12 @@ export function openBookDetailDialog({ book, onMove, onDelete, onSetRead }: Book
       }
       void save({ isRead: true, readYear: parsed.year });
     });
-
-    return h(
-      'section',
-      { class: 'read-section' },
-      h('label', { class: 'checkbox-row', for: 'read-checkbox' }, checkbox, 'Gelesen'),
-      yearField,
-    );
   }
+}
 
-  const dialog = h(
-    'dialog',
-    { class: 'sheet', 'aria-label': book.title },
-    h(
-      'header',
-      { class: 'sheet-header' },
-      h('h2', {}, 'Details'),
-      h('button', { class: 'button link', type: 'button', onclick: () => dialog.close() }, 'Fertig'),
-    ),
-    h(
-      'div',
-      { class: 'detail' },
-      coverImage(book.coverUrl, 'large'),
-      h('h3', {}, book.title),
-      h(
-        'dl',
-        {},
-        ...details
-          .filter((entry): entry is [string, string] => entry[1] !== null)
-          .flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]),
-      ),
-      book.status === 'owned' && createReadSection(),
-      errorLine,
-      moveButton,
-      deleteButton,
-    ),
-  );
-
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+function detailEntry(label: string, value: string): HTMLElement {
+  const entry = instantiate('tpl-detail-entry');
+  ref(entry, 'label').textContent = label;
+  ref(entry, 'value').textContent = value;
+  return entry;
 }

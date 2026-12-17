@@ -1,8 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthService } from '../data/authService';
 import type { BookRepository } from '../data/bookRepository';
 import type { Book, BookSearching } from '../domain/types';
-import { h } from './dom';
 import { createLibraryScreen } from './libraryScreen';
 
 const book = (id: string, title: string, status: Book['status'], overrides: Partial<Book> = {}): Book => ({
@@ -22,6 +21,11 @@ const book = (id: string, title: string, status: Book['status'], overrides: Part
 });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// Screens and dialogs appended by a test must not leak into the next one (the templates stay).
+afterEach(() => {
+  document.querySelectorAll('body > .library, body > dialog').forEach((element) => element.remove());
+});
 
 // jsdom does not implement the modal dialog API.
 beforeAll(() => {
@@ -159,7 +163,6 @@ describe('library screen', () => {
       ['1', { isRead: false, readYear: null }],
     ]);
     expect(year.value).toBe('');
-    document.body.replaceChildren();
   });
 
   it('does not offer the read status for wishlist books', async () => {
@@ -171,7 +174,6 @@ describe('library screen', () => {
     screen.querySelector<HTMLButtonElement>('.book-row-button')?.click();
 
     expect(document.querySelector('#read-checkbox')).toBeNull();
-    document.body.replaceChildren();
   });
 
   it('shows an empty state with an add action when there are no books', async () => {
@@ -204,15 +206,13 @@ describe('library screen', () => {
   });
 });
 
-describe('h', () => {
-  it('sets properties, attributes and handlers and skips empty values', () => {
-    let clicked = false;
-    const button = h('button', { class: 'a', disabled: true, 'aria-label': 'x', hidden: false, onclick: () => (clicked = true) }, 'Text', null, false);
-    button.click();
+describe('templates', () => {
+  it('renders titles from external sources as text, never as HTML', async () => {
+    const screen = setup([book('1', '<b>fett</b>', 'owned', { authors: ['<i>x</i>'] })]);
+    await flush();
 
-    expect(button.className).toBe('a');
-    expect(button.getAttribute('aria-label')).toBe('x');
-    expect(button.textContent).toBe('Text');
-    expect(clicked).toBe(false); // disabled buttons do not dispatch click
+    expect(screen.querySelector('.book-title b')).toBeNull();
+    expect(screen.querySelector('.book-meta i')).toBeNull();
+    expect(screen.querySelector('.book-meta')?.textContent).toBe('<i>x</i>');
   });
 });

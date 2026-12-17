@@ -11,7 +11,7 @@ Die Daten liegen pro Benutzer in Supabase. Eine frühere native iOS-App (SwiftUI
 ## Sprachregeln
 
 - **Code** (Typen, Variablen, Funktionen, Dateinamen, Kommentare, Commit-Messages): **Englisch**.
-- **Sichtbarer UI-Text** (Labels, Fehlermeldungen, Accessibility-Texte, Manifest): **Deutsch**, direkt als Literale im Code.
+- **Sichtbarer UI-Text** (Labels, Fehlermeldungen, Accessibility-Texte, Manifest): **Deutsch**, direkt als Literale im HTML-Template bzw. im Code.
 
 ## Secrets (öffentliches Repo!)
 
@@ -58,7 +58,8 @@ apps/web/
     services/         Buchsuche hinter dem Interface BookSearching (Dnb, OpenLibrary, Fallback)
     data/             Supabase-Zugriff: BookRepository, AuthService (Interfaces + Supabase-Implementierung)
     lib/              SearchController (Debounce + Abbruch), describeError (Fehler -> deutscher Text)
-    ui/               DOM-Helfer `h`, Screens (auth, library) und Dialoge (add, detail, scanner)
+    ui/               Screens (auth, library), Dialoge (add, detail, scanner), template.ts (`instantiate`, `ref`), components.ts
+    test/setup.ts     Lädt die Templates aus index.html ins jsdom-Dokument
 supabase/migrations/  SQL-Schema inkl. RLS-Policies; supabase/config.jsonc = CLI-Defaults für `npx supabase start` (lokal, bisher nicht ausprobiert)
 .github/workflows/    ci.yml (Lint/Test/Build), deploy.yml (GitHub Pages)
 ```
@@ -73,7 +74,10 @@ supabase/migrations/  SQL-Schema inkl. RLS-Policies; supabase/config.jsonc = CLI
   Erscheinungsjahr, in der Bibliothek zusätzlich Lesestatus), Richtung umkehrbar. Fehlende Werte stehen immer am Ende. Nur clientseitig, nicht persistiert.
 - **Abhängigkeiten über Interfaces** (`BookSearching`, `BookRepository`, `AuthService`) und Konstruktor-Injektion
   (Verdrahtung in `main.ts`), damit Tests Stubs nutzen können. Netzwerk-Parsing ist als reine Funktion testbar gehalten.
-- **Kein `innerHTML`** (per ESLint verboten): Texte aus externen APIs nur über `h(...)`/`textContent` einfügen (XSS).
+- **UI-Markup steht als HTML in `apps/web/index.html`** (`<template id="tpl-…">` plus SVG-Icon-Sprite `#icon-…`). Der Code klont ein Template
+  mit `instantiate(id)`, findet Elemente über `data-ref="name"` (`ref(root, name)`) und setzt nur Texte und Event-Handler.
+  Neue UI-Teile: Template in `index.html` ergänzen, nicht per `createElement`-Ketten aufbauen (Ausnahme: triviale Wrapper wie `<ul>`).
+- **Kein `innerHTML`** (per ESLint verboten): Texte aus externen APIs nur über `textContent` einfügen (XSS); Templates enthalten nie Daten.
 - `user_id` wird nie vom Client gesendet; die DB setzt sie per `default auth.uid()`, RLS erzwingt sie.
 - Suche ist debounced (400 ms) und bricht veraltete Requests per `AbortController` ab (`SearchController`);
   Abbrüche (`AbortError`) sind keine Fehler und lösen keinen Fallback aus.

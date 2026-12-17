@@ -1,6 +1,5 @@
 import { parseIsbn } from '../domain/isbn';
-import { h } from './dom';
-import { icon } from './icons';
+import { instantiate, ref } from './template';
 
 export interface ScannerOptions {
   onScan: (isbn: string) => void;
@@ -15,26 +14,15 @@ const PROBLEM_TEXT: Record<ScanProblem, string> = {
 
 /** Opens a full-screen camera dialog that reports the first valid ISBN barcode it detects. */
 export function openScanner({ onScan }: ScannerOptions): void {
-  const video = h('video', { class: 'scanner-video', playsinline: true, 'aria-hidden': true });
+  const dialog = instantiate<HTMLDialogElement>('tpl-scanner-dialog');
+  const video = ref<HTMLVideoElement>(dialog, 'video');
+  const status = ref(dialog, 'status');
   video.muted = true;
-
-  const status = h('p', { class: 'scanner-hint', role: 'status' }, 'Kamera wird gestartet …');
-  const dialog = h(
-    'dialog',
-    { class: 'scanner', 'aria-label': 'ISBN scannen' },
-    video,
-    h('div', { class: 'scanner-frame', 'aria-hidden': true }),
-    status,
-    h(
-      'button',
-      { class: 'icon-button scanner-close', type: 'button', 'aria-label': 'Abbrechen', onclick: () => dialog.close() },
-      icon('close'),
-    ),
-  );
 
   let stopCamera: (() => void) | undefined;
   let isClosed = false;
 
+  ref(dialog, 'close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     isClosed = true;
     stopCamera?.();
