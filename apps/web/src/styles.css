@@ -162,10 +162,75 @@ p {
 }
 
 .filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   padding: 0 1rem 0.5rem;
 }
 
 .filter-bar[hidden] {
+  display: none;
+}
+
+.sort-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sort-select,
+.field input[type='number'] {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.sort-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.sort-direction .icon {
+  transition: transform 0.15s;
+}
+
+.sort-direction.descending .icon {
+  transform: scaleY(-1);
+}
+
+.read-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.checkbox-row input {
+  width: 1.4rem;
+  height: 1.4rem;
+  accent-color: var(--accent);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.field[hidden] {
   display: none;
 }
 

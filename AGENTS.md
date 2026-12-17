@@ -54,7 +54,7 @@ apps/web/
   src/
     main.ts, app.ts   Einstieg und Verdrahtung (Auth-Zustand -> Login oder Bibliothek)
     config.ts         Liest/validiert VITE_SUPABASE_* (null = nicht konfiguriert)
-    domain/           Typen (Book, BookSearchResult, BookSearching), ISBN-Validierung, Filter-/Duplikat-Logik
+    domain/           Typen (Book, BookSearchResult, BookSearching), ISBN-Validierung, Filter-/Duplikat-Logik, Sortierung (sorting.ts)
     services/         Buchsuche hinter dem Interface BookSearching (Dnb, OpenLibrary, Fallback)
     data/             Supabase-Zugriff: BookRepository, AuthService (Interfaces + Supabase-Implementierung)
     lib/              SearchController (Debounce + Abbruch), describeError (Fehler -> deutscher Text)
@@ -66,6 +66,11 @@ supabase/migrations/  SQL-Schema inkl. RLS-Policies; supabase/config.jsonc = CLI
 ## Architektur & Konventionen
 
 - **Bibliothek und Wunschliste** sind dieselbe Tabelle `books` mit `status` (`owned` / `wishlist`).
+- **Lesestatus**: `is_read` + optional `read_year`, nur für `owned`. Die DB erzwingt das per Check-Constraints
+  (Migration `20261217000000_add_read_status.sql`); beim Verschieben auf die Wunschliste wird der Lesestatus zurückgesetzt
+  (`withStatus` im Frontend, `setStatus` im Repository).
+- **Sortierung** (`domain/sorting.ts`, UI in `libraryScreen.ts`): pro Liste eigene Sortierung (nach Hinzufügedatum, Titel, Autor-Nachname,
+  Erscheinungsjahr, in der Bibliothek zusätzlich Lesestatus), Richtung umkehrbar. Fehlende Werte stehen immer am Ende. Nur clientseitig, nicht persistiert.
 - **Abhängigkeiten über Interfaces** (`BookSearching`, `BookRepository`, `AuthService`) und Konstruktor-Injektion
   (Verdrahtung in `main.ts`), damit Tests Stubs nutzen können. Netzwerk-Parsing ist als reine Funktion testbar gehalten.
 - **Kein `innerHTML`** (per ESLint verboten): Texte aus externen APIs nur über `h(...)`/`textContent` einfügen (XSS).
@@ -87,6 +92,6 @@ supabase/migrations/  SQL-Schema inkl. RLS-Policies; supabase/config.jsonc = CLI
 
 - Cover deutscher Bücher sind lückenhaft (Open Library kennt nicht alle ISBNs; Cover-per-ISBN ist auf ca. 100 Anfragen/5 min limitiert).
   Idee: beim Hinzufügen das Cover über die Open-Library-Suche (`cover_i`) auflösen oder die Google Books API mit referrer-beschränktem Key nutzen.
-- Kein manuelles Anlegen/Bearbeiten von Büchern, keine Sortierung, keine Lesestatus/Notizen.
+- Kein manuelles Anlegen/Bearbeiten von Büchern, keine Notizen/Bewertungen. Erscheinungsdatum = nur Jahr (Quellen liefern oft nur das).
 - Offline: App-Shell ist per Service Worker gecacht, Buchdaten aber nicht (Daten kommen immer aus Supabase).
 - Supabase Free Plan pausiert inaktive Projekte nach etwa einer Woche.

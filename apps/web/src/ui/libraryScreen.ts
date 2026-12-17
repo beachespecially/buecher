@@ -1,11 +1,12 @@
 import type { AuthService } from '../data/authService';
 import type { BookRepository } from '../data/bookRepository';
-import { authorsText, filterBooks } from '../domain/books';
+import { authorsText, filterBooks, withStatus } from '../domain/books';
+import { DEFAULT_DIRECTION, sortBooks, type SortKey, type SortOrder } from '../domain/sorting';
 import type { Book, BookSearchResult, BookSearching, BookStatus } from '../domain/types';
 import { describeError } from '../lib/describeError';
 import { openAddBookDialog } from './addBookDialog';
 import { openBookDetailDialog } from './bookDetailDialog';
-import { coverImage, emptyState, STATUS_TEXT } from './components';
+import { coverImage, emptyState, readText, SORT_KEYS, SORT_LABELS, STATUS_TEXT } from './components';
 import { h, setChildren } from './dom';
 import { icon } from './icons';
 
@@ -15,13 +16,18 @@ export interface LibraryDeps {
   auth: AuthService;
 }
 
-/** Main screen: library and wishlist tabs with a filterable list of books. */
+/** Main screen: library and wishlist tabs with a filterable and sortable list of books. */
 export function createLibraryScreen({ repository, searchService, auth }: LibraryDeps): HTMLElement {
   let books: Book[] = [];
   let tab: BookStatus = 'owned';
   let filter = '';
   let loadState: 'loading' | 'ready' | 'failed' = 'loading';
   let loadError = '';
+  // Each list remembers its own sort order, because the read status is only available in the library.
+  const sortOrders: Record<BookStatus, SortOrder> = {
+    owned: { key: 'added', direction: DEFAULT_DIRECTION.added },
+    wishlist: { key: 'added', direction: DEFAULT_DIRECTION.added },
+  };
 
   const title = h('h1', {});
   const content = h('div', { class: 'content' });
@@ -36,7 +42,37 @@ export function createLibraryScreen({ repository, searchService, auth }: Library
       renderContent();
     },
   });
-  const filterBar = h('div', { class: 'filter-bar' }, filterInput);
+  const sortSelect = h('select', {
+    id: 'sort-key',
+    class: 'sort-select',
+    'aria-label': 'Sortieren nach',
+    onchange: () => {
+      const key = sortSelect.value as SortKey;
+      sortOrders[tab] = { key, direction: DEFAULT_DIRECTION[key] };
+      renderSortControls();
+      renderContent();
+    },
+  });
+  const sortDirection = h(
+    'button',
+    {
+      class: 'icon-button sort-direction',
+      type: 'button',
+      onclick: () => {
+        const order = sortOrders[tab];
+        sortOrders[tab] = { ...order, direction: order.direction === 'asc' ? 'desc' : 'asc' };
+        renderSortControls();
+        renderContent();
+      },
+    },
+    icon('sort'),
+  );
+  const filterBar = h(
+    'div',
+    { class: 'filter-bar' },
+    filterInput,
+    h('div', { class: 'sort-row' }, sortSelect, sortDirection),
+  );
   const tabButtons = new Map<BookStatus, HTMLButtonElement>();
 
   const openAdd = () =>
@@ -65,12 +101,17 @@ export function createLibraryScreen({ repository, searchService, auth }: Library
       book,
       onMove: async (target, status) => {
         await repository.setStatus(target.id, status);
-        books = books.map((entry) => (entry.id === target.id ? { ...entry, status } : entry));
+        books = books.map((entry) => (entry.id === target.id ? withStatus(entry, status) : entry));
         render();
       },
       onDelete: async (target) => {
         await repository.remove(target.id);
         books = books.filter((entry) => entry.id !== target.id);
+        render();
+      },
+      onSetRead: async (target, read) => {
+        await repository.setRead(target.id, read);
+        books = books.map((entry) => (entry.id === target.id ? { ...entry, ...read } : entry));
         render();
       },
     });
@@ -89,7 +130,7 @@ export function createLibraryScreen({ repository, searchService, auth }: Library
   };
 
   const bookRow = (book: Book): HTMLElement => {
-    const meta = [authorsText(book.authors), book.publishYear?.toString()].filter(Boolean).join(' · ');
+    const meta = [authorsText(book.authors), book.publishYear?.toString(), readText(book)].filter(Boolean).join(' · ');
     return h(
       'li',
       {},
@@ -134,8 +175,23 @@ export function createLibraryScreen({ repository, searchService, auth }: Library
     } else if (visible.length === 0) {
       setChildren(content, emptyState({ icon: 'search', title: 'Keine Treffer', description: `Nichts gefunden für „${filter.trim()}“.` }));
     } else {
-      setChildren(content, h('ul', { class: 'book-list' }, ...visible.map(bookRow)));
+      setChildren(content, h('ul', { class: 'book-list' }, ...sortBooks(visible, sortOrders[tab]).map(bookRow)));
     }
+  }
+
+  /** Shows the sort options of the active list and the current order. */
+  function renderSortControls(): void {
+    const order = sortOrders[tab];
+    setChildren(
+      sortSelect,
+      ...SORT_KEYS[tab].map((key) => h('option', { value: key }, `Sortieren: ${SORT_LABELS[key]}`)),
+    );
+    sortSelect.value = order.key;
+
+    const isAscending = order.direction === 'asc';
+    sortDirection.classList.toggle('descending', !isAscending);
+    sortDirection.setAttribute('aria-label', `Reihenfolge umkehren (aktuell ${isAscending ? 'aufsteigend' : 'absteigend'})`);
+    sortDirection.title = isAscending ? 'Aufsteigend' : 'Absteigend';
   }
 
   function render(): void {
@@ -144,6 +200,7 @@ export function createLibraryScreen({ repository, searchService, auth }: Library
       if (status === tab) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
+    renderSortControls();
     renderContent();
   }
 

@@ -12,10 +12,19 @@ export interface Book {
   /** Identifier at the metadata provider, used to detect duplicates. */
   externalId: string | null;
   status: BookStatus;
+  /** Only books in the library ("owned") can be read. */
+  isRead: boolean;
+  /** Year the book was read; only set if `isRead`. */
+  readYear: number | null;
   createdAt: string;
 }
 
-export type NewBook = Omit<Book, 'id' | 'createdAt'>;
+export interface ReadState {
+  isRead: boolean;
+  readYear: number | null;
+}
+
+export type NewBook = Omit<Book, 'id' | 'createdAt' | 'isRead' | 'readYear'>;
 
 /** A book found at a metadata provider, not yet part of the user's collection. */
 export interface BookSearchResult {

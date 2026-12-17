@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Book, BookStatus, NewBook } from '../domain/types';
+import type { Book, BookStatus, NewBook, ReadState } from '../domain/types';
 import { DuplicateBookError, type BookRepository } from './bookRepository';
 
 /** A row of `public.books`. */
@@ -13,6 +13,8 @@ export interface BookRow {
   cover_url: string | null;
   external_id: string | null;
   status: BookStatus;
+  is_read: boolean;
+  read_year: number | null;
   created_at: string;
 }
 
@@ -29,12 +31,14 @@ export function toBook(row: BookRow): Book {
     coverUrl: row.cover_url,
     externalId: row.external_id,
     status: row.status,
+    isRead: row.is_read,
+    readYear: row.read_year,
     createdAt: row.created_at,
   };
 }
 
 /** `user_id` is not sent: the database fills it with `auth.uid()`, so it cannot be spoofed by the client. */
-export function toInsertRow(book: NewBook): Omit<BookRow, 'id' | 'created_at'> {
+export function toInsertRow(book: NewBook): Omit<BookRow, 'id' | 'created_at' | 'is_read' | 'read_year'> {
   return {
     title: book.title,
     authors: book.authors,
@@ -73,7 +77,17 @@ export class SupabaseBookRepository implements BookRepository {
   }
 
   async setStatus(id: string, status: BookStatus): Promise<void> {
-    const { error } = await this.client.from('books').update({ status }).eq('id', id);
+    // The database rejects read books on the wishlist, so the read state is reset together with the status.
+    const update = status === 'wishlist' ? { status, is_read: false, read_year: null } : { status };
+    const { error } = await this.client.from('books').update(update).eq('id', id);
+    if (error) throw error;
+  }
+
+  async setRead(id: string, { isRead, readYear }: ReadState): Promise<void> {
+    const { error } = await this.client
+      .from('books')
+      .update({ is_read: isRead, read_year: isRead ? readYear : null })
+      .eq('id', id);
     if (error) throw error;
   }
 

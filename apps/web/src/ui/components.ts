@@ -1,4 +1,5 @@
 import type { BookStatus } from '../domain/types';
+import type { SortKey } from '../domain/sorting';
 import { h, type Child } from './dom';
 import { icon, type IconName } from './icons';
 
@@ -24,6 +25,26 @@ export const STATUS_TEXT: Record<
 
 export function otherStatus(status: BookStatus): BookStatus {
   return status === 'owned' ? 'wishlist' : 'owned';
+}
+
+export const SORT_LABELS: Record<SortKey, string> = {
+  added: 'Zuletzt hinzugefügt',
+  title: 'Titel',
+  author: 'Autor',
+  published: 'Erscheinungsjahr',
+  read: 'Lesestatus',
+};
+
+/** Sort keys offered per list; the read status only exists in the library. */
+export const SORT_KEYS: Record<BookStatus, SortKey[]> = {
+  owned: ['added', 'title', 'author', 'published', 'read'],
+  wishlist: ['added', 'title', 'author', 'published'],
+};
+
+/** "Gelesen" or "Gelesen 2024" for read books, `null` otherwise. */
+export function readText(book: { isRead: boolean; readYear: number | null }): string | null {
+  if (!book.isRead) return null;
+  return book.readYear === null ? 'Gelesen' : `Gelesen ${book.readYear}`;
 }
 
 /** Cover with a book icon as placeholder that stays visible if the image is missing or fails to load. */
