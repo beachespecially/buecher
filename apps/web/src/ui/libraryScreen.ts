@@ -199,6 +199,13 @@ export function createLibraryScreen({ repository, searchService, auth }: Library
     for (const [status, button] of tabButtons) {
       if (status === tab) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
+
+      // Total of the list, independent of the filter. Not shown until the books are loaded.
+      const label = STATUS_TEXT[status].title;
+      const count = books.filter((book) => book.status === status).length;
+      const text = loadState === 'ready' ? `${label} (${count})` : label;
+      const span = button.querySelector('span');
+      if (span) span.textContent = text;
     }
     renderSortControls();
     renderContent();

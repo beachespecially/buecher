@@ -58,6 +58,25 @@ function setup(books: Book[], overrides: Partial<BookRepository> = {}) {
 const titles = (screen: HTMLElement) => Array.from(screen.querySelectorAll('.book-title'), (node) => node.textContent);
 
 describe('library screen', () => {
+  it('shows the total of each list in the tab bar, independent of the filter', async () => {
+    const screen = setup([
+      book('1', 'Eins', 'owned'),
+      book('2', 'Zwei', 'owned'),
+      book('3', 'Wunsch', 'wishlist'),
+    ]);
+    const tabLabels = () => Array.from(screen.querySelectorAll('.tab span'), (node) => node.textContent);
+
+    expect(tabLabels()).toEqual(['Bibliothek', 'Wunschliste']);
+    await flush();
+    expect(tabLabels()).toEqual(['Bibliothek (2)', 'Wunschliste (1)']);
+
+    const input = screen.querySelector<HTMLInputElement>('.filter-bar input');
+    if (!input) throw new Error('filter input missing');
+    input.value = 'eins';
+    input.dispatchEvent(new Event('input'));
+    expect(tabLabels()).toEqual(['Bibliothek (2)', 'Wunschliste (1)']);
+  });
+
   it('shows the books of the active tab and switches to the wishlist', async () => {
     const screen = setup([book('1', 'Besitz', 'owned'), book('2', 'Wunsch', 'wishlist')]);
     await flush();
